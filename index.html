@@ -142,6 +142,9 @@ img{display:block}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
 
 /* table */
+.tblcard{padding:4px 10px 6px;border-radius:20px;background:rgba(255,255,255,.045);border:1px solid var(--line);margin-bottom:6px}
+.tblcard .tbl th{border-bottom:1px solid var(--line)}
+.tblcard .tbl tr:last-child td{border-bottom:none}
 .tbl{width:100%;border-collapse:collapse;font-size:12px}
 .tbl th{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);text-align:right;padding:8px 6px;font-weight:500;border-bottom:1px solid var(--line)}
 .tbl th:nth-child(2){text-align:left}
@@ -399,7 +402,7 @@ const I18N = {
     'common.ft':'FT','common.ht':'HT','common.vs':'v','common.all':'All','common.more':'More',
     'common.loading':'Loading…','common.error':'Something went wrong loading this.','common.retry':'Retry',
     'common.back':'Back','common.none':'Nothing here yet.','common.unknown':'Unknown',
-    'comp.matches':'Matches','comp.table':'Table','comp.scorers':'Scorers','comp.assists':'Assists',
+    'comp.matches':'Matches','comp.table':'Table','comp.scorers':'Scorers','comp.assists':'Assists','comp.fullTable':'Full table',
     'comp.season':'Season','comp.played':'P','comp.won':'W','comp.drawn':'D','comp.lost':'L',
     'comp.gf':'GF','comp.ga':'GA','comp.gd':'GD','comp.pts':'Pts','comp.team':'Team',
     'match.summary':'Summary','match.events':'Events','match.lineups':'Lineups','match.shotmap':'Shot map',
@@ -419,7 +422,7 @@ const I18N = {
     'player.noProfile':'No season profile published for this player.',
     'search.title':'Search','search.ph':'Club or player','search.clubs':'Clubs','search.players':'Players',
     'search.none':'No club matches that name.','search.hint':'Type a club name in English or Arabic.',
-    'leagues.title':'Leagues','leagues.all':'All competitions','leagues.active':'Active',
+    'leagues.title':'Leagues','leagues.all':'Every competition, table first','leagues.active':'Active','leagues.sub':'Tap a league for its table',
     'leagues.dormant':'Finished',
     'attr':'Scores and stats from Tifo (tifo.elyoxe.com). Times in Cairo.',
     'lang.switch':'ع'
@@ -435,7 +438,7 @@ const I18N = {
     'common.ft':'انتهت','common.ht':'الشوط الأول','common.vs':'ضد','common.all':'الكل','common.more':'المزيد',
     'common.loading':'بيحمّل…','common.error':'حصلت مشكلة في التحميل.','common.retry':'حاول تاني',
     'common.back':'رجوع','common.none':'مفيش حاجة هنا.','common.unknown':'غير معروف',
-    'comp.matches':'المباريات','comp.table':'الترتيب','comp.scorers':'الهدافين','comp.assists':'الصناعة',
+    'comp.matches':'المباريات','comp.table':'الترتيب','comp.scorers':'الهدافين','comp.assists':'الصناعة','comp.fullTable':'الترتيب كامل',
     'comp.season':'الموسم','comp.played':'لعب','comp.won':'فوز','comp.drawn':'تعادل','comp.lost':'خسارة',
     'comp.gf':'له','comp.ga':'عليه','comp.gd':'الفرق','comp.pts':'نقاط','comp.team':'الفريق',
     'match.summary':'الملخص','match.events':'الأحداث','match.lineups':'التشكيل','match.shotmap':'خريطة التسديد',
@@ -455,7 +458,7 @@ const I18N = {
     'player.noProfile':'مفيش بروفايل موسم منشور للاعب ده.',
     'search.title':'بحث','search.ph':'نادي أو لاعب','search.clubs':'الأندية','search.players':'اللاعبين',
     'search.none':'مفيش نادي بالاسم ده.','search.hint':'اكتب اسم النادي بالعربي أو الإنجليزي.',
-    'leagues.title':'البطولات','leagues.all':'كل البطولات','leagues.active':'شغالة',
+    'leagues.title':'البطولات','leagues.all':'كل البطولات، الترتيب الأول','leagues.active':'شغالة','leagues.sub':'دوس على أي بطولة تشوف ترتيبها',
     'leagues.dormant':'منتهية',
     'attr':'الأرقام من تيفو (tifo.elyoxe.com). المواعيد بتوقيت القاهرة.',
     'lang.switch':'EN'
@@ -610,6 +613,25 @@ function standingsTable(rows, meId){
     <td><a class="team" href="#/team/${r.team.id}"><img src="${crest(r.team.id)}" alt=""><span>${esc(tn(r.team))}<small style="opacity:.5;font-size:10px;margin-inline-start:6px;font-weight:400">${r.won}-${r.drawn}-${r.lost}</small></span></a></td>
     <td>${r.played}</td><td>${r.gd > 0 ? '+' + r.gd : r.gd}</td><td><b>${r.pts}</b></td></tr>`).join('')}
   </tbody></table>`;
+}
+
+
+/* ---------- standings preview card (home + leagues) ---------- */
+async function leagueTableCard(compId, teamId, opts){
+  opts = opts || {};
+  if (!compId) return '';
+  let st = null;
+  try { st = await standingsFor(compId); } catch(e){ st = null; }
+  const rows = ((st?.groups || [])[0]?.rows) || [];
+  if (!rows.length) return '';
+  const n = opts.rows || 5;
+  const meIdx = rows.findIndex(r => r.team.id === +teamId);
+  let show = rows.slice(0, n);
+  if (meIdx >= n) show = show.concat([rows[meIdx]]);
+  const meta = compMeta(compId);
+  const title = opts.title || (compName(meta) + ' \u00b7 ' + t('comp.table'));
+  return `<div class="sect"><h2 class="h2">${esc(title)}</h2><a class="more" href="#/comp/${compId}?tab=table">${esc(opts.more || t('comp.fullTable'))} \u2192</a></div>
+    <div class="tblcard">${standingsTable(show, teamId)}</div>`;
 }
 
 /* ---------- scorers ---------- */
@@ -875,15 +897,15 @@ async function playerScreen(id){
 
 /* ---------- COMPETITION ---------- */
 async function compScreen(id, q){
-  const tab = q.get('tab') || 'matches';
+  const tab = q.get('tab') || 'table';
   setNav('comps'); setBack('#/comps');
   const meta = compMeta(id);
   setTitle(compName(meta)); setGlow('#3a63ff');
   render(skeleton(4));
 
   const tabs = `<div class="seg">
-    <button class="${tab==='matches'?'on':''}" onclick="location.hash='#/comp/${id}?tab=matches'">${esc(t('comp.matches'))}</button>
     <button class="${tab==='table'?'on':''}" onclick="location.hash='#/comp/${id}?tab=table'">${esc(t('comp.table'))}</button>
+    <button class="${tab==='matches'?'on':''}" onclick="location.hash='#/comp/${id}?tab=matches'">${esc(t('comp.matches'))}</button>
     <button class="${tab==='scorers'?'on':''}" onclick="location.hash='#/comp/${id}?tab=scorers'">${esc(t('comp.scorers'))}</button>
   </div>`;
   const head = `<div class="pad" style="padding-top:2px"><h1 class="h1" style="font-size:24px">${esc(compName(meta))}</h1>
@@ -1068,6 +1090,10 @@ async function renderFavourites(body, favs){
     foot: hero.compName
   }) : '';
 
+  if (best?.comp){
+    html += await leagueTableCard(best.comp, first.id, {rows:5, more:t('comp.fullTable')});
+  }
+
   html += `<div class="sect"><h2 class="h2">${esc(t('home.favourites'))}</h2><a class="more" href="#/search">${esc(t('home.addfav'))}</a></div>`;
   html += favs.map(id => {
     const ti = teamInfo(id);
@@ -1154,13 +1180,22 @@ async function compsScreen(){
     <div class="sub">${esc(t('leagues.all'))}</div></div>${skeleton(5)}`);
   try {
     const idx = await ensureIndex();
+    await ensureTeams();
+    const favs = Fav.get();
+    let card = '';
+    if (favs.length){
+      const fav = teamInfo(favs[0]);
+      const best = await bestRow(fav.id, fav.comps);
+      if (best?.comp) card = await leagueTableCard(best.comp, fav.id, {rows:5, title: tn(fav) + ' · ' + compName(compMeta(best.comp))});
+    }
     const comps = (idx.competitions || []).slice().sort((a,b) => (a.dormant === b.dormant ? 0 : a.dormant ? 1 : -1));
     const active = comps.filter(c => !c.dormant), dormant = comps.filter(c => c.dormant);
-    const row = c => `<a class="row" href="#/comp/${c.id}">
-      <div class="nm">${esc(compName(c))}<small>${esc(c.country?.name_ar && LANG==='ar' ? c.country.name_ar : (c.country?.iso2 || c.region || ''))} · ${esc(c.season || '')} · ${c.matches || 0} ${esc(t('home.matches'))}</small></div>
+    const row = c => `<a class="row" href="#/comp/${c.id}?tab=table">
+      <div class="nm">${esc(compName(c))}<small>${esc(t('comp.table'))} · ${esc(c.country?.name_ar && LANG==='ar' ? c.country.name_ar : (c.country?.iso2 || c.region || ''))} · ${esc(c.season || '')}</small></div>
       <span class="chev">›</span></a>`;
     render(`<div class="pad" style="padding-top:2px"><h1 class="h1">${esc(t('leagues.title'))}</h1>
-      <div class="sub">${comps.length} ${LANG === 'ar' ? 'بطولة' : 'competitions'}</div></div>
+      <div class="sub">${comps.length} ${LANG === 'ar' ? 'بطولة' : 'competitions'} · ${esc(t('leagues.sub'))}</div></div>
+      ${card}
       <div class="sect"><h2 class="h2">${esc(t('leagues.active'))}</h2><span class="tiny">${active.length}</span></div>
       ${active.map(row).join('')}
       <div class="sect"><h2 class="h2">${esc(t('leagues.dormant'))}</h2><span class="tiny">${dormant.length}</span></div>
