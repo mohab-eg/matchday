@@ -1410,7 +1410,7 @@ async function teamMatches(teamId){
 /* ---------- home ---------- */
 async function home(params, q){
   const tab = q.get('tab') === 'all' ? 'all' : 'favs';
-  setTitle(t('app.name')); setNav(tab === 'all' ? 'home' : 'favs'); setBack(null); setGlow('#c8102e');
+  setTitle(t('app.name')); setNav('home'); setBack(null); setGlow('#c8102e');
   const favs = Fav.get();
   const favTeam = teamInfo(favs[0]);
   setGlow(clubColor(favTeam.name));
@@ -1640,6 +1640,14 @@ function route(){
   location.hash = '#/home';
 }
 window.addEventListener('hashchange', route);
+/* tapping the nav item you are already on should still respond: scroll to the top */
+document.querySelectorAll('.nav a').forEach(a => {
+  a.addEventListener('click', ev => {
+    const cur = (location.hash || '#/home').split('?')[0];
+    const tgt = (a.getAttribute('href') || '').split('?')[0];
+    if (tgt && tgt === cur){ ev.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  });
+});
 document.getElementById('langbtn').addEventListener('click', () => {
   LANG = LANG === 'ar' ? 'en' : 'ar';
   Lang.set(LANG); applyLang(); route();
