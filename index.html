@@ -1706,6 +1706,10 @@ function paintAccount(){
   if (em) em.textContent = email;
 }
 function showGate(){
+  setGateMode('in');
+  const name = document.getElementById('gname'); if (name) name.value = '';
+  const pass = document.getElementById('gpass'); if (pass) pass.value = '';
+  gateMsg('');
   document.body.classList.add('locked');
   const g = document.getElementById('gate'); if (g) g.hidden = false;
 }
