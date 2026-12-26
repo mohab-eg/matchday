@@ -32,6 +32,7 @@ a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 img{display:block}
 .hidden{display:none!important}
+[hidden]{display:none!important}
 
 /* top bar */
 .topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:calc(var(--safe-top) + 20px) 16px 12px;
@@ -303,7 +304,9 @@ body.locked #app,body.locked #nav{display:none!important}
 .acctmenu{position:fixed;top:calc(var(--safe-top) + 62px);inset-inline-end:14px;z-index:60;width:220px;padding:12px;
   border-radius:20px;background:rgba(14,18,28,.9);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(24px);
   box-shadow:0 24px 50px -26px #000}
+.acctmenu .nm{font-size:13.5px;font-weight:650;margin-bottom:2px}
 .acctmenu .em{font-size:12px;color:var(--mut);word-break:break-all;margin-bottom:10px}
+.acctmenu .addname{display:block;font-size:11.5px;color:var(--mut);text-decoration:underline;text-underline-offset:3px;margin:-4px 0 10px}
 .acctmenu .out{width:100%;padding:10px 12px;border-radius:14px;font-size:13px;font-weight:600;
   background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
 
@@ -329,6 +332,8 @@ body.locked #app,body.locked #nav{display:none!important}
     <h1 class="gatetitle" data-i18n="gate.title">Matchday</h1>
     <p class="gatesub" data-i18n="gate.sub">Live scores, tables and squads. Sign in to get in.</p>
     <form class="gatecard" id="gateform" novalidate>
+      <label class="field" id="gnamefield" hidden><span data-i18n="gate.name">Name</span>
+        <input id="gname" type="text" autocomplete="name" placeholder="Your name" maxlength="40"></label>
       <label class="field"><span data-i18n="gate.email">Email</span>
         <input id="gemail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required></label>
       <label class="field"><span data-i18n="gate.password">Password</span>
@@ -351,9 +356,21 @@ body.locked #app,body.locked #nav{display:none!important}
     <button class="acct" id="acctbtn" aria-label="Account" hidden><span id="acctinit">M</span></button>
   </div>
   <div class="acctmenu" id="acctmenu" hidden>
+    <div class="nm" id="acctname"></div>
+    <button class="addname" id="acctaddname" hidden data-i18n="acct.addname">Add your name</button>
     <div class="em" id="acctemail"></div>
     <button class="out" id="acctpw" data-i18n="acct.changepw">Change password</button>
     <button class="out" id="acctout" data-i18n="acct.signout">Sign out</button>
+  </div>
+  <div class="sheet" id="namesheet" hidden>
+    <form class="sheetcard" id="nameform" novalidate>
+      <h2 data-i18n="name.title">Your name</h2>
+      <label class="field"><span data-i18n="gate.name">Name</span>
+        <input id="nameinput" type="text" autocomplete="name" placeholder="Your name" maxlength="40"></label>
+      <p class="gatemsg" id="namemsg" role="status" aria-live="polite"></p>
+      <button class="btn primary" id="namesave" type="submit" data-i18n="name.save">Save name</button>
+      <button class="btn ghost" id="namecancel" type="button" data-i18n="pw.cancel">Cancel</button>
+    </form>
   </div>
   <div class="sheet" id="pwsheet" hidden>
     <form class="sheetcard" id="pwform" novalidate>
@@ -448,9 +465,10 @@ const AUTH = (() => {
 
   /* sign up; if the project is set to auto-confirm this returns a session straight away.
      When it does not, we try to sign in anyway so the gate never depends on a mailer. */
-  async function signUp(email, password){
+  async function signUp(email, password, name){
     const d = await call('/auth/v1/signup', {
-      method: 'POST', body: JSON.stringify({ email: email.trim(), password })
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), password, data: { name: (name || '').trim() } })
     });
     const s = normalise(d);
     if (s) return persist(s);
@@ -517,7 +535,30 @@ const AUTH = (() => {
     return true;
   }
 
-  return { session, signIn, signUp, signOut, user, onChange, favPull, favPush, changePassword };
+  /* ---- display name kept in the user's metadata ---- */
+  function displayName(u){
+    const m = (u && (u.user_metadata || (u.raw_user_meta_data))) || {};
+    const n = (m.name || m.full_name || '').trim();
+    return n || '';
+  }
+  async function updateName(name){
+    const s = await session();
+    if (!s) throw new Error('not signed in');
+    const clean = (name || '').trim().slice(0, 40);
+    const r = await fetch(SB_URL + '/auth/v1/user', {
+      method: 'PUT',
+      headers: headers({ Authorization: 'Bearer ' + s.access_token }),
+      body: JSON.stringify({ data: { name: clean } })
+    });
+    let body = null;
+    try { body = await r.json(); } catch {}
+    if (!r.ok) throw new Error((body && (body.msg || body.message)) || 'Could not save the name');
+    const next = Object.assign({}, sess, { user: Object.assign({}, sess.user, { user_metadata: Object.assign({}, (sess.user && sess.user.user_metadata) || {}, { name: clean }) }) });
+    persist(next);
+    return clean;
+  }
+
+  return { session, signIn, signUp, signOut, user, onChange, favPull, favPush, changePassword, displayName, updateName };
 })();
 
 </script>
@@ -696,7 +737,11 @@ const I18N = {
     'gate.rate':'Too many emails sent. Try again in a few minutes.',
     'gate.needsConfirm':'Account created, but this project still asks for email confirmation.',
     'gate.error':'Could not sign you in. Try again.',
-    'acct.account':'Account','acct.signout':'Sign out','acct.changepw':'Change password',
+    'acct.account':'Account','acct.signout':'Sign out','acct.changepw':'Change password','acct.addname':'Add your name',
+    'gate.name':'Name','gate.createSubmit':'Create account','gate.haveAccount':'I already have an account',
+    'gate.needName':'Enter your name (at least 2 letters).',
+    'name.title':'Your name','name.save':'Save name','name.saving':'Saving…','name.done':'Name saved.',
+    'name.failed':'Could not save your name. Try again.',
     'gate.forgot':'Forgot password?',
     'gate.forgotMsg':'Passwords are reset by the site admin. Send a message and you will get a new one.',
     'pw.title':'Change password','pw.current':'Current password','pw.new':'New password',
@@ -748,7 +793,11 @@ const I18N = {
     'gate.rate':'اتبعتت إيميلات كتير. جرّب بعد شوية.',
     'gate.needsConfirm':'الحساب اتعمل، بس المشروع لسه بيطلب تأكيد الإيميل.',
     'gate.error':'مقدرناش نسجّل دخولك. جرّب تاني.',
-    'acct.account':'الحساب','acct.signout':'خروج','acct.changepw':'تغيير الباسورد',
+    'acct.account':'الحساب','acct.signout':'خروج','acct.changepw':'تغيير الباسورد','acct.addname':'ضيف اسمك',
+    'gate.name':'الاسم','gate.createSubmit':'اعمل الحساب','gate.haveAccount':'عندي حساب بالفعل',
+    'gate.needName':'اكتب اسمك (حرفين على الأقل).',
+    'name.title':'اسمك','name.save':'حفظ الاسم','name.saving':'بنحفظ…','name.done':'الاسم اتحفظ.',
+    'name.failed':'مقدرناش نحفظ اسمك. جرّب تاني.',
     'gate.forgot':'نسيت الباسورد؟',
     'gate.forgotMsg':'الباسوردات بيغيّرها مسؤول الموقع. ابعت رسالة وهتوصلك واحدة جديدة.',
     'pw.title':'تغيير الباسورد','pw.current':'الباسورد الحالي','pw.new':'الباسورد الجديد',
@@ -1607,16 +1656,31 @@ function authErrorText(e){
   if (code === 'email_address_invalid' || /invalid email/i.test(msg)) return t('gate.badEmail');
   return t('gate.error');
 }
-async function gateSubmit(mode){
+let gateMode = 'in';
+function setGateMode(mode){
+  gateMode = mode === 'up' ? 'up' : 'in';
+  const field = document.getElementById('gnamefield');
+  const submit = document.getElementById('gsubmit');
+  const swap = document.getElementById('gsignup');
+  if (field) field.hidden = gateMode !== 'up';
+  if (submit) submit.textContent = gateMode === 'up' ? t('gate.createSubmit') : t('gate.signin');
+  if (swap) swap.textContent = gateMode === 'up' ? t('gate.haveAccount') : t('gate.create');
+  const pass = document.getElementById('gpass');
+  if (pass) pass.setAttribute('autocomplete', gateMode === 'up' ? 'new-password' : 'current-password');
+  gateMsg('');
+}
+async function gateSubmit(){
   const email = (document.getElementById('gemail').value || '').trim();
   const pass = document.getElementById('gpass').value || '';
+  const name = (document.getElementById('gname').value || '').trim();
+  if (gateMode === 'up' && name.length < 2) return gateMsg(t('gate.needName'), 'bad');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return gateMsg(t('gate.badEmail'), 'bad');
   if (pass.length < 8) return gateMsg(t('gate.weak'), 'bad');
   const a = document.getElementById('gsubmit'), b = document.getElementById('gsignup');
   if (a) a.disabled = true; if (b) b.disabled = true;
-  gateMsg(mode === 'signup' ? t('gate.workingSignup') : t('gate.working'), '');
+  gateMsg(gateMode === 'up' ? t('gate.workingSignup') : t('gate.working'), '');
   try {
-    if (mode === 'signup') await AUTH.signUp(email, pass);
+    if (gateMode === 'up') await AUTH.signUp(email, pass, name);
     else await AUTH.signIn(email, pass);
     gateMsg(t('gate.welcome'), 'good');
     await startApp();
@@ -1629,11 +1693,16 @@ async function gateSubmit(mode){
 function paintAccount(){
   const u = AUTH.user() || {};
   const email = u.email || '';
+  const name = AUTH.displayName(u);
   const chip = document.getElementById('acctbtn');
   const init = document.getElementById('acctinit');
   const em = document.getElementById('acctemail');
+  const nm = document.getElementById('acctname');
+  const add = document.getElementById('acctaddname');
   if (chip) chip.hidden = !email;
-  if (init) init.textContent = (email[0] || 'M').toUpperCase();
+  if (init) init.textContent = ((name || email || 'M')[0] || 'M').toUpperCase();
+  if (nm) { nm.textContent = name || ''; nm.hidden = !name; }
+  if (add) add.hidden = !!name;
   if (em) em.textContent = email;
 }
 function showGate(){
@@ -1647,8 +1716,8 @@ function hideGate(){
 function wireGate(){
   const form = document.getElementById('gateform');
   if (!form) return;
-  form.addEventListener('submit', ev => { ev.preventDefault(); gateSubmit('signin'); });
-  document.getElementById('gsignup').addEventListener('click', () => gateSubmit('signup'));
+  form.addEventListener('submit', ev => { ev.preventDefault(); gateSubmit(); });
+  document.getElementById('gsignup').addEventListener('click', () => setGateMode(gateMode === 'up' ? 'in' : 'up'));
   document.getElementById('gatelang').addEventListener('click', () => {
     LANG = LANG === 'ar' ? 'en' : 'ar';
     Lang.set(LANG); applyLang();
@@ -1669,6 +1738,15 @@ function wireGate(){
     gateMsg(t('gate.forgotMsg'), 'good');
   });
 
+  const addName = document.getElementById('acctaddname');
+  if (addName && menu) addName.addEventListener('click', ev => { ev.stopPropagation(); menu.hidden = true; openName(); });
+  const nameForm = document.getElementById('nameform');
+  if (nameForm) nameForm.addEventListener('submit', ev => { ev.preventDefault(); saveName(); });
+  const nameCancel = document.getElementById('namecancel');
+  if (nameCancel) nameCancel.addEventListener('click', () => closeName());
+  const nameSheet = document.getElementById('namesheet');
+  if (nameSheet) nameSheet.addEventListener('click', ev => { if (ev.target === nameSheet) closeName(); });
+
   const pwBtn = document.getElementById('acctpw');
   if (pwBtn && menu) pwBtn.addEventListener('click', () => { menu.hidden = true; openPw(); });
   const pwForm = document.getElementById('pwform');
@@ -1679,6 +1757,43 @@ function wireGate(){
   if (sheet) sheet.addEventListener('click', ev => { if (ev.target === sheet) closePw(); });
 }
 
+function nameMsg(text, kind){
+  const m = document.getElementById('namemsg');
+  if (!m) return;
+  m.textContent = text || '';
+  m.className = 'gatemsg' + (kind ? ' ' + kind : '');
+}
+function openName(){
+  const sheet = document.getElementById('namesheet');
+  if (!sheet) return;
+  const input = document.getElementById('nameinput');
+  input.value = AUTH.displayName(AUTH.user()) || '';
+  nameMsg('');
+  sheet.hidden = false;
+  input.focus();
+}
+function closeName(){
+  const sheet = document.getElementById('namesheet');
+  if (sheet) sheet.hidden = true;
+}
+async function saveName(){
+  const input = document.getElementById('nameinput');
+  const value = (input.value || '').trim();
+  if (value.length < 2) return nameMsg(t('gate.needName'), 'bad');
+  const btn = document.getElementById('namesave');
+  if (btn) btn.disabled = true;
+  nameMsg(t('name.saving'), '');
+  try {
+    await AUTH.updateName(value);
+    paintAccount();
+    nameMsg(t('name.done'), 'good');
+    setTimeout(closeName, 900);
+  } catch (e){
+    nameMsg(t('name.failed'), 'bad');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 function pwMsg(text, kind){
   const m = document.getElementById('pwmsg');
   if (!m) return;
@@ -1744,6 +1859,7 @@ async function startApp(){
   const lp0 = new URLSearchParams(location.search).get('lang');
   if (lp0 === 'ar' || lp0 === 'en'){ LANG = lp0; Lang.set(lp0); }
   applyLang();
+  setGateMode('in');
   let s = null;
   try { s = await AUTH.session(); } catch {}
   if (s) await startApp();
