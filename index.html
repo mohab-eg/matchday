@@ -212,6 +212,9 @@ img{display:block}
 .searchbox input::placeholder{color:var(--dim)}
 .searchbox .mag{opacity:.5}
 
+.ctap{display:inline-flex;align-items:center;justify-content:center;padding:7px;margin:-7px;border-radius:50%;cursor:pointer;-webkit-tap-highlight-color:transparent;position:relative;z-index:1}
+.ctap img{pointer-events:none}
+.ctap:active{background:rgba(255,255,255,.10)}
 /* bottom nav */
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe));z-index:40;
   width:min(384px,calc(100% - 24px));height:60px;border-radius:26px;overflow:hidden;padding:0 6px;
@@ -885,8 +888,8 @@ function matchCard(m, opts = {}){
   const label = opts.grouped ? '' : (opts.showComp ? (m.compName || '') : (m.round ? roundText(m.round) : (m.compName || '')));
   return `<a class="mc" href="#/match/${m.id}" style="display:block">
     <div class="lg"><span>${esc(label)}</span><span class="st ${statusClass(m)}">${live ? '<span class="dotlive" style="display:inline-block;margin-right:4px"></span>' : ''}${esc(when)}${fin ? ' · ' + esc(t('common.ft')) : ''}</span></div>
-    <div class="tr ${aWin ? 'lose' : ''}"><div class="n"><img src="${crest(m.home.id)}" alt="" onerror="this.style.visibility='hidden'"><span>${esc(tn(m.home))}</span></div><div class="s">${hs}</div></div>
-    <div class="tr ${hWin ? 'lose' : ''}"><div class="n"><img src="${crest(m.away.id)}" alt="" onerror="this.style.visibility='hidden'"><span>${esc(tn(m.away))}</span></div><div class="s">${as}</div></div>
+    <div class="tr ${aWin ? 'lose' : ''}"><div class="n"><span class="ctap" data-team="${m.home.id}"><img src="${crest(m.home.id)}" alt="" onerror="this.style.visibility='hidden'"></span><span>${esc(tn(m.home))}</span></div><div class="s">${hs}</div></div>
+    <div class="tr ${hWin ? 'lose' : ''}"><div class="n"><span class="ctap" data-team="${m.away.id}"><img src="${crest(m.away.id)}" alt="" onerror="this.style.visibility='hidden'"></span><span>${esc(tn(m.away))}</span></div><div class="s">${as}</div></div>
     ${opts.extra ? `<div class="scorer">${opts.extra}</div>` : ''}
   </a>`;
 }
@@ -904,9 +907,9 @@ function heroMatch(m, meta = {}){
       ${meta.right ? `<span class="pill" style="background:transparent;border:0;color:rgba(255,255,255,.72)">${meta.right}</span>` : ''}
     </div>
     <div class="teams">
-      <div class="t"><img src="${crest(m.home.id)}" alt="" onerror="this.style.visibility='hidden'"><b>${esc(tn(m.home))}</b></div>
+      <div class="t"><span class="ctap" data-team="${m.home.id}"><img src="${crest(m.home.id)}" alt="" onerror="this.style.visibility='hidden'"></span><b>${esc(tn(m.home))}</b></div>
       <div class="v">${center}</div>
-      <div class="t"><img src="${crest(m.away.id)}" alt="" onerror="this.style.visibility='hidden'"><b>${esc(tn(m.away))}</b></div>
+      <div class="t"><span class="ctap" data-team="${m.away.id}"><img src="${crest(m.away.id)}" alt="" onerror="this.style.visibility='hidden'"></span><b>${esc(tn(m.away))}</b></div>
     </div>
     <div class="foot"><span>${esc(meta.foot || m.compName || '')}</span>
       <a class="btn" href="#/match/${m.id}">${t('home.open')}</a></div>
@@ -1067,9 +1070,9 @@ async function matchScreen(id, q){
     <div class="row"><span class="pill">${live ? '<span class="dotlive"></span>' + t('home.live') : esc(compName(comp))}</span>
       <span class="pill" style="background:transparent;border:0;color:rgba(255,255,255,.7)">${m.round ? esc(roundText(m.round)) : ''}</span></div>
     <div class="teams">
-      <div class="t"><img src="${crest(home.id)}" alt=""><b>${esc(tn(home))}</b></div>
+      <div class="t"><span class="ctap" data-team="${home.id}"><img src="${crest(home.id)}" alt=""></span><b>${esc(tn(home))}</b></div>
       <div class="v">${center}</div>
-      <div class="t"><img src="${crest(away.id)}" alt=""><b>${esc(tn(away))}</b></div>
+      <div class="t"><span class="ctap" data-team="${away.id}"><img src="${crest(away.id)}" alt=""></span><b>${esc(tn(away))}</b></div>
     </div>
     <div class="foot"><span>${esc(m.venue?.name_en || m.venue?.name_ar || '')}${m.attendance ? ' · ' + Number(m.attendance).toLocaleString('en-US') : ''}</span>
       <span>${esc(t('match.xg'))} ${m.xg?.home ?? '–'} / ${m.xg?.away ?? '–'}</span></div>
@@ -1244,7 +1247,7 @@ async function playerScreen(id){
     const mins = r[idx('minutes')];
     const goals = r[idx('goals')];
     const scoreFor = r[idx('for')], scoreAg = r[idx('against')];
-    return `<div class="row"><img class="badge" src="${crest(oppId)}" alt="" onerror="this.style.visibility='hidden'">
+    return `<div class="row"><span class="ctap" data-team="${oppId}"><img class="badge" src="${crest(oppId)}" alt="" onerror="this.style.visibility='hidden'"></span>
       <div class="nm">${esc(oppName)}<small>${esc(F.date(date))}/${String(new Date(date).getFullYear()).slice(2)} · ${mins}'${goals ? ' · ' + goals + ' G' : ''} · ${scoreFor}-${scoreAg}</small></div>
       ${rating ? `<div class="r">${rating}</div>` : ''}</div>`;
   }).join('');
@@ -1590,7 +1593,7 @@ async function searchScreen(params, q){
     out.innerHTML = `<div class="sect"><h2 class="h2">${esc(t('search.clubs'))}</h2><span class="tiny">${hits.length}</span></div>` +
       (hits.length ? hits.map(c => `<div class="resrow glass">
         <a href="#/team/${c.id}" style="display:flex;align-items:center;gap:11px;flex:1;min-width:0">
-          <span class="disc"><img src="${crest(c.id)}" alt=""></span>
+          <span class="disc ctap" data-team="${c.id}"><img src="${crest(c.id)}" alt=""></span>
           <div class="nm">${esc(LANG==='ar'&&c.name_ar?c.name_ar:c.name)}<small>${esc(c.country?.iso2 || '')} · ${(c.comps||[]).length} ${(c.comps||[]).length===1?'comp':'comps'}</small></div>
         </a>
         <button class="circbtn ${Fav.has(c.id)?'on':''}" data-fav="${c.id}">${Fav.has(c.id) ? '★' : '+'}</button></div>`).join('')
@@ -1641,6 +1644,17 @@ function route(){
 }
 window.addEventListener('hashchange', route);
 /* tapping the nav item you are already on should still respond: scroll to the top */
+/* tapping any team crest opens that team's profile, even inside a match card */
+document.addEventListener('click', ev => {
+  const t = ev.target.closest ? ev.target.closest('.ctap') : null;
+  if (!t) return;
+  const id = t.dataset.team;
+  if (!id) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const target = '#/team/' + id;
+  if (location.hash === target) route(); else location.hash = target;
+}, true);
+
 document.querySelectorAll('.nav a').forEach(a => {
   a.addEventListener('click', ev => {
     const cur = (location.hash || '#/home').split('?')[0];
